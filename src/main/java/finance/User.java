@@ -13,7 +13,7 @@ public class User implements Serializable {
     private final String login;
     private final byte[] salt;
     private final byte[] passwordHash;
-    private final Wallet wallet;
+    private Wallet wallet;
 
     public User(String login, String password) {
         if (login == null || !login.matches("[\\p{L}\\p{N}_-]{1,32}")) {
@@ -35,6 +35,13 @@ public class User implements Serializable {
 
     public Wallet getWallet() {
         return wallet;
+    }
+
+    void replaceWallet(Wallet wallet) {
+        if (wallet == null) {
+            throw new IllegalArgumentException("Укажите кошелёк.");
+        }
+        this.wallet = wallet;
     }
 
     public boolean checkPassword(String password) {

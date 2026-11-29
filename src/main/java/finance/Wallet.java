@@ -3,9 +3,11 @@ package finance;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class Wallet implements Serializable {
@@ -23,6 +25,40 @@ public class Wallet implements Serializable {
         }
     }
 
+    public void renameCategory(String name, String newName) {
+        String category = requireCategory(name);
+        String replacement = checkCategory(newName);
+        if (categories.contains(replacement)) {
+            throw new IllegalArgumentException("Категория уже существует: " + replacement);
+        }
+        LinkedHashSet<String> renamed = new LinkedHashSet<>();
+        for (String existing : categories) {
+            renamed.add(existing.equals(category) ? replacement : existing);
+        }
+        categories.clear();
+        categories.addAll(renamed);
+        for (int i = 0; i < operations.size(); i++) {
+            Operation operation = operations.get(i);
+            if (operation.getCategory().equals(category)) {
+                operations.set(i, new Operation(operation.getType(), replacement, operation.getAmount()));
+            }
+        }
+        if (budgets.containsKey(category)) {
+            budgets.put(replacement, budgets.remove(category));
+        }
+    }
+
+    public void deleteCategory(String name) {
+        String category = requireCategory(name);
+        for (Operation operation : operations) {
+            if (operation.getCategory().equals(category)) {
+                throw new IllegalArgumentException("В категории есть операции. Можно переименовать её.");
+            }
+        }
+        categories.remove(category);
+        budgets.remove(category);
+    }
+
     public void addOperation(Operation.Type type, String category, BigDecimal amount) {
         Operation operation = new Operation(type, category, amount);
         categories.add(operation.getCategory());
@@ -30,12 +66,30 @@ public class Wallet implements Serializable {
     }
 
     public void setBudget(String category, BigDecimal limit) {
-        requireCategory(category);
-        budgets.put(category, Operation.checkAmount(limit));
+        budgets.put(requireCategory(category), Operation.checkAmount(limit));
+    }
+
+    public void removeBudget(String name) {
+        String category = requireCategory(name);
+        if (budgets.remove(category) == null) {
+            throw new IllegalArgumentException("Бюджет не установлен: " + category);
+        }
+    }
+
+    public List<String> getCategories() {
+        return List.copyOf(categories);
+    }
+
+    public List<String> getCategories(List<String> selectedCategories) {
+        return List.copyOf(selectCategories(selectedCategories));
+    }
+
+    public Map<String, BigDecimal> getBudgets() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(budgets));
     }
 
     public List<Operation> getOperations() {
-        return new ArrayList<>(operations);
+        return List.copyOf(operations);
     }
 
     public BigDecimal getIncome(List<String> selectedCategories) {
@@ -51,43 +105,11 @@ public class Wallet implements Serializable {
     }
 
     public BigDecimal getRemainingBudget(String category) {
-        requireCategory(category);
+        category = requireCategory(category);
         if (!budgets.containsKey(category)) {
             throw new IllegalArgumentException("Бюджет не установлен: " + category);
         }
         return budgets.get(category).subtract(getExpenses(List.of(category)));
-    }
-
-    public String getReport(List<String> selectedCategories) {
-        Set<String> selected = selectCategories(selectedCategories);
-        List<String> names = new ArrayList<>(selected);
-        BigDecimal income = getIncome(names);
-        BigDecimal expenses = getExpenses(names);
-        StringBuilder report = new StringBuilder();
-        report.append("Общий доход: ").append(income.toPlainString()).append('\n');
-        report.append("Общие расходы: ").append(expenses.toPlainString()).append('\n');
-        report.append(selectedCategories.isEmpty() ? "Баланс кошелька: " : "Баланс выбранных категорий: ");
-        report.append(income.subtract(expenses).toPlainString()).append('\n');
-        report.append("Доходы и расходы по категориям:\n");
-        for (String category : selected) {
-            report.append(category).append(": доход ").append(getIncome(List.of(category)).toPlainString());
-            report.append(", расход ").append(getExpenses(List.of(category)).toPlainString()).append('\n');
-        }
-        report.append("Бюджеты по категориям:\n");
-        for (String category : selected) {
-            report.append(category).append(": ");
-            if (budgets.containsKey(category)) {
-                report.append(budgets.get(category).toPlainString());
-                report.append(", оставшийся бюджет: ").append(getRemainingBudget(category).toPlainString());
-            } else {
-                report.append("бюджет не установлен");
-            }
-            report.append('\n');
-        }
-        if (selected.isEmpty()) {
-            report.append("Категорий и операций пока нет.\n");
-        }
-        return report.toString();
     }
 
     public List<String> getWarnings() {
@@ -95,11 +117,19 @@ public class Wallet implements Serializable {
         if (getExpenses(List.of()).compareTo(getIncome(List.of())) > 0) {
             warnings.add("Расходы превысили доходы.");
         }
+        if (!operations.isEmpty() && getBalance().signum() == 0) {
+            warnings.add("Баланс кошелька равен нулю.");
+        }
         for (String category : budgets.keySet()) {
             BigDecimal remaining = getRemainingBudget(category);
             if (remaining.signum() < 0) {
                 warnings.add("Превышен бюджет категории «" + category + "» на "
                         + remaining.negate().toPlainString() + ".");
+            } else if (remaining.signum() == 0) {
+                warnings.add("Бюджет категории «" + category + "» исчерпан.");
+            } else if (getExpenses(List.of(category)).compareTo(budgets.get(category)
+                    .multiply(new BigDecimal("0.80"))) >= 0) {
+                warnings.add("Использовано не менее 80% бюджета категории «" + category + "».");
             }
         }
         return warnings;
@@ -117,26 +147,33 @@ public class Wallet implements Serializable {
     }
 
     private Set<String> selectCategories(List<String> selectedCategories) {
+        if (selectedCategories == null) {
+            throw new IllegalArgumentException("Укажите список категорий.");
+        }
         if (selectedCategories.isEmpty()) {
             return new LinkedHashSet<>(categories);
         }
         Set<String> selected = new LinkedHashSet<>();
         for (String category : selectedCategories) {
-            requireCategory(category);
-            selected.add(category);
+            selected.add(requireCategory(category));
         }
         return selected;
     }
 
-    private void requireCategory(String category) {
+    private String requireCategory(String category) {
+        category = checkCategory(category);
         if (!categories.contains(category)) {
             throw new IllegalArgumentException("Категория не найдена: " + category);
         }
+        return category;
     }
 
     static String checkCategory(String category) {
         if (category == null || category.trim().isEmpty()) {
             throw new IllegalArgumentException("Название категории не может быть пустым.");
+        }
+        if (category.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Название категории не должно содержать управляющие символы.");
         }
         return category.trim();
     }
