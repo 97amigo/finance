@@ -4,25 +4,36 @@
 
 ## Сборка и запуск
 
-Нужен JDK 17 или новее. Из корня проекта:
+Нужен JDK 17 или новее. Команды выполняются из корня проекта.
+
+macOS / Linux:
 
 ```bash
 ./mvnw clean verify
 java -jar target/finance-1.0.0.jar
 ```
 
-`verify` запускает тесты и собирает исполняемый JAR. В проект включён [Maven Wrapper](https://maven.apache.org/tools/wrapper/): устанавливать Maven и добавлять `mvn` в `PATH` не требуется. При первом запуске `./mvnw` автоматически скачает указанную в проекте версию Maven; для этого и загрузки зависимостей нужен интернет. На Windows используйте `mvnw.cmd` вместо `./mvnw`.
+Windows (PowerShell):
+
+```powershell
+.\mvnw.cmd clean verify
+java -jar target/finance-1.0.0.jar
+```
+
+`verify` запускает тесты и собирает исполняемый JAR. В проект включён [Maven Wrapper](https://maven.apache.org/tools/wrapper/): устанавливать Maven и добавлять `mvn` в `PATH` не требуется. При первом запуске Wrapper автоматически скачает указанную в проекте версию Maven; для этого и загрузки зависимостей нужен интернет.
 
 Внешних библиотек для работы приложения нет; Maven автоматически скачает JUnit и плагины сборки. В IntelliJ IDEA откройте `pom.xml` как Maven-проект и выполните `Lifecycle → verify` в окне Maven. Если Maven уже установлен отдельно, также работают обычные команды `mvn test` и `mvn clean verify`.
 
 При открытии ранее созданного обычного Java-проекта подключите `pom.xml` через **Add as Maven Project** в контекстном меню файла. Затем выполните **Reload All Maven Projects** в окне Maven. IDE должна распознавать `src/main/java` как исходники, а `src/test/java` как тесты. Если возникает `package org.junit.jupiter.api does not exist`, проверьте это подключение: зависимость JUnit уже объявлена в `pom.xml` с областью `test` и загружается при синхронизации Maven. [Инструкция IntelliJ IDEA](https://www.jetbrains.com/help/idea/delegate-build-and-run-actions-to-maven.html).
 
-Также можно собрать приложение только средствами JDK:
+Также можно собрать приложение только средствами JDK (команды для macOS / Linux):
 
 ```bash
 javac --release 17 -encoding UTF-8 -d out src/main/java/finance/*.java src/main/java/finance/cli/*.java src/main/java/finance/storage/*.java
 java -cp out finance.Main
 ```
+
+Этот вариант собирает и запускает приложение без выполнения тестов. Для тестов используйте `./mvnw test` (в PowerShell — `.\mvnw.cmd test`).
 
 ## Команды
 
